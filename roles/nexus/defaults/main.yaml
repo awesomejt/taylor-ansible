@@ -1,6 +1,6 @@
 ---
 # Nexus defaults
-nexus_version: "3.90.2-06"
+nexus_version: "3.98.1-01"
 nexus_install_dir: "/opt"
 nexus_user: "nexus"
 nexus_group: "nexus"

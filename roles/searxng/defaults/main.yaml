@@ -16,7 +16,7 @@ searxng_valkey_data_dir: "{{ searxng_project_dir }}/valkey"
 searxng_secret_key: "{{ vault_searxng_secret_key | default(vault_openwebui_searxng_secret_key | default('change-me')) }}"
 
 # Valkey sidecar (Redis-compatible cache for SearXNG)
-searxng_valkey_image: valkey/valkey:8-alpine
+searxng_valkey_image: valkey/valkey:9-alpine
 searxng_valkey_container_name: searxng-valkey
 
 # SearXNG MCP sidecar

@@ -4,7 +4,7 @@ openwebui_project_name: open-webui
 openwebui_project_dir: "/opt/open-webui"
 openwebui_compose_file: "{{ openwebui_project_dir }}/compose.yaml"
 
-openwebui_image: ghcr.io/open-webui/open-webui:v0.11.0
+openwebui_image: ghcr.io/open-webui/open-webui:v0.14.3
 openwebui_container_name: open-webui
 openwebui_restart_policy: unless-stopped
 

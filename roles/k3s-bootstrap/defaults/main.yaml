@@ -1,7 +1,7 @@
 ---
 # ── ArgoCD ────────────────────────────────────────────────────────────────────
 k3s_argocd_namespace: argocd
-k3s_argocd_version: v2.14.8
+k3s_argocd_version: v3.6.7
 k3s_argocd_install_manifest_url: "https://raw.githubusercontent.com/argoproj/argo-cd/{{ k3s_argocd_version }}/manifests/install.yaml"
 
 k3s_argocd_gitops_repo_url: git@github.com:awesomejt/homelab-k3s.git
@@ -22,7 +22,7 @@ k3s_argocd_ingress_tls: true
 k3s_argocd_tls_secret_name: argocd-server-tls
 
 # ── cert-manager ──────────────────────────────────────────────────────────────
-k3s_certmanager_version: v1.20.2
+k3s_certmanager_version: v1.22.0
 k3s_certmanager_manifest_url: "https://github.com/cert-manager/cert-manager/releases/download/{{ k3s_certmanager_version }}/cert-manager.yaml"
 k3s_certmanager_namespace: cert-manager
 
@@ -41,7 +41,7 @@ k3s_bootstrap_step_ca_root_cm_name: step-ca-root
 k3s_bootstrap_step_ca_root_cm_namespace: kube-system
 
 # ── External Secrets Operator ─────────────────────────────────────────────────
-k3s_eso_version: v2.5.0
+k3s_eso_version: v3.0.0
 k3s_eso_manifest_url: "https://github.com/external-secrets/external-secrets/releases/download/{{ k3s_eso_version }}/external-secrets.yaml"
 # ESO v2.5.0 standalone manifest deploys to default namespace; Helm chart allows override
 k3s_eso_namespace: default

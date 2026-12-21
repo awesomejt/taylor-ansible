@@ -1,5 +1,24 @@
 # TODO
 
+## Homelab Version Refresh (2026-12-21)
+
+Pins are bumped in git. Applied so far: **Vault 2.2.2** (unsealed, active) and **Technitium 15.6.2** (upgraded and resolving; the zone/TSIG reconcile tasks did not finish).
+
+- [ ] **Blocker:** fix the memory instability on the Ansible controller 192.168.50.11 (random segfaults in python3.14 and perl since 2026-12-21 20:30; also python3.14 crashes on .53 and .9). Check the hypervisor RAM (memtest), or move the VMs. Stress check: `for i in $(seq 10); do python3 -c 'import yaml;[yaml.safe_load(open("/home/jason/ansible/vars/common/vars.yaml").read()) for _ in range(300)]' || echo crash; done`
+- [x] Vault: back up Raft data, `vault.yaml` (1.19.2 -> 2.2.2), unseal
+- [x] DNS: `dns.yaml` (15.2 -> 15.6.2)
+- [ ] DNS: rerun `dns.yaml` so the post-upgrade zone/TSIG tasks complete
+- [ ] `step-ca.yml` (step-ca 0.30.2 -> 0.31.0 via apt, then restart)
+- [ ] `traefik.yaml`, `grafana.yaml`, `prometheus.yaml`, `portainer.yaml`, `pgadmin.yaml`
+- [ ] `litellm.yaml`, `openwebui.yaml`, `anythingllm.yaml`, `qdrant.yaml`, `searxng.yaml` (Valkey 8 -> 9), then `ai-validation.yaml`
+- [ ] `ldap.yaml` (LLDAP v0.6.4), `kanban.yaml` (Vikunja 2.9.1)
+- [ ] `harbor.yaml` (2.15.0 -> 2.16.0; per-arch installer, config `_version` 2.16.0)
+- [ ] n8n 3.6.8: run the Migration Report in n8n 2.x, back up `/opt/n8n/data` (`docker exec n8n n8n export:workflow --all --output=/home/node/.n8n/backup-wf.json` + tar), then `n8n.yaml`
+- [ ] `opencode.yaml` (uv 0.14.0, NVM 0.42.0, Temurin 25.0.5.1+2, Groovy 6.0.1, Gradle 9.9.4, Maven 3.10.3)
+- [ ] Unreachable on 2026-12-21, pins bumped but not applied: Nexus (.12), Ollama (.51), Hermes (.52), Minecraft (.59), k3s prod/stage. Upgrade k3s one minor at a time (v1.36 -> v1.37 is one step). Argo CD v2 -> v3 and ESO v2 -> v3 are major upgrades: read the upgrade notes before `k3s-bootstrap.yaml`.
+- [ ] SSH host keys changed for compose-vm (.55), worker-bee (.56) and k3s-dev (.29). Confirm they were rebuilt before running `ssh-keygen -R`.
+- [ ] Ansible controller `ansible-core` was upgraded to 2.20.1-1ubuntu0.1 on 2026-12-21 05:40 (not the cause: perl crashes too)
+
 ## LiteLLM Fleet Refresh (2026-10-29)
 
 - [x] Rewrite `roles/litellm` defaults/template for the current fleet (tiers, catalog, fallbacks, router settings)

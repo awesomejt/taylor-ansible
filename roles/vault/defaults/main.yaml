@@ -1,6 +1,6 @@
 ---
 # --- Vault package ---
-vault_version: "1.19.2"
+vault_version: "2.2.2"
 vault_arch: "amd64"
 vault_binary_url: "https://releases.hashicorp.com/vault/{{ vault_version }}/vault_{{ vault_version }}_linux_{{ vault_arch }}.zip"
 vault_binary_checksum_url: "https://releases.hashicorp.com/vault/{{ vault_version }}/vault_{{ vault_version }}_SHA256SUMS"

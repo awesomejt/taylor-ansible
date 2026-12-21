@@ -300,3 +300,23 @@
     - "{{ step_ca_config_dir }}/prov-password"
   when: step_ca_auto_init | bool
   no_log: true
+
+# Package upgrades (the `updates` role runs `apt upgrade`) replace /usr/bin/step-ca
+# under the running daemon. Restart it when its binary is gone from disk so the
+# new version takes over.
+- name: Check whether the running step-ca uses a replaced binary
+  ansible.builtin.shell: |
+    set -o pipefail
+    pid="$(systemctl show -p MainPID --value {{ step_ca_service_name }})"
+    if [ "${pid:-0}" -gt 0 ]; then readlink "/proc/${pid}/exe"; fi
+  args:
+    executable: /bin/bash
+  register: step_ca_running_exe
+  changed_when: false
+  failed_when: false
+
+- name: Restart step-ca after a package upgrade
+  ansible.builtin.systemd:
+    name: "{{ step_ca_service_name }}"
+    state: restarted
+  when: "'(deleted)' in (step_ca_running_exe.stdout | default(''))"

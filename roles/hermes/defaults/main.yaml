@@ -19,7 +19,7 @@ hermes_install_uv: true
 
 # Node.js / NVM runtime selection
 hermes_install_nvm: true
-hermes_nvm_version: "0.40.4"
+hermes_nvm_version: "0.42.0"
 hermes_node_versions:
   - "lts/*"    # current LTS (24.x)
   - "node"     # current latest (26.x)

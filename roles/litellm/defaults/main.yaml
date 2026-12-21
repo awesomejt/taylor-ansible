@@ -4,7 +4,7 @@ litellm_project_name: litellm
 litellm_project_dir: "/opt/litellm"
 litellm_compose_file: "{{ litellm_project_dir }}/compose.yaml"
 
-litellm_image: ghcr.io/berriai/litellm:v1.96.2
+litellm_image: ghcr.io/berriai/litellm:v1.114.2
 litellm_container_name: litellm
 litellm_restart_policy: unless-stopped
 

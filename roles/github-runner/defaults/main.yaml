@@ -10,7 +10,7 @@ gh_runner_work_dir: "{{ gh_runner_dir }}/_work"
 
 # ── Runner binary ─────────────────────────────────────────────────────────────
 # Check https://github.com/actions/runner/releases for latest version.
-gh_runner_version: "2.322.0"
+gh_runner_version: "2.339.1"
 gh_runner_arch: x64
 gh_runner_archive: "actions-runner-linux-{{ gh_runner_arch }}-{{ gh_runner_version }}.tar.gz"
 gh_runner_download_url: "https://github.com/actions/runner/releases/download/v{{ gh_runner_version }}/{{ gh_runner_archive }}"
