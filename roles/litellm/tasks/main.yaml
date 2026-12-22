@@ -23,7 +23,7 @@
     src: config.yaml.j2
     dest: "{{ litellm_config_path }}"
     owner: "{{ litellm_primary_user }}"
-    group: "{{ litellm_primary_user }}"
+    group: "{{ litellm_container_gid }}"
     mode: "0640"
   notify: Restart litellm service
 
