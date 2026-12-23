@@ -217,14 +217,18 @@
 - name: Debug current TSIG keys returned by server
   ansible.builtin.debug:
     var: _current_tsigs
-  when: technitium_tsig_keys | length > 0
+  when: technitium_tsig_keys | length > 0 and (technitium_debug_secrets | default(false) | bool)
 
 - name: Debug technitium_settings_payload (before adding keys)
   ansible.builtin.debug:
     var: technitium_settings_payload
-  when: technitium_tsig_keys | length > 0
+  when: technitium_tsig_keys | length > 0 and (technitium_debug_secrets | default(false) | bool)
 
+# sharedSecret values are already base64 (as Technitium and RFC2136 clients expect);
+# pass them through unchanged. Encoding again stored a different key and broke
+# ExternalDNS TSIG auth ("bad authentication").
 - name: Ensure TSIG keys are present in settings payload
+  no_log: true
   ansible.builtin.set_fact:
     technitium_settings_payload: >-
       {{ technitium_settings_payload
@@ -236,7 +240,7 @@
              ) + [
                {
                  'keyName': item.keyName,
-                 'sharedSecret': (item.sharedSecret | b64encode),
+                 'sharedSecret': item.sharedSecret,
                  'algorithmName': (item.algorithmName | default('hmac-sha256'))
                }
              ]
@@ -244,6 +248,7 @@
   loop: "{{ technitium_tsig_keys }}"
 
 - name: Push updated DNS settings (reconcile TSIG keys)
+  no_log: true
   ansible.builtin.uri:
     url: "{{ technitium_api_url }}/api/settings/set?token={{ technitium_token }}"
     method: POST
@@ -269,7 +274,7 @@
 - name: Debug technitium_settings_payload (after adding keys)
   ansible.builtin.debug:
     var: technitium_settings_payload
-  when: technitium_tsig_keys | length > 0
+  when: technitium_tsig_keys | length > 0 and (technitium_debug_secrets | default(false) | bool)
 
 - name: Create DNS zones
   ansible.builtin.uri:
