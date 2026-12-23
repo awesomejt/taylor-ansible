@@ -6,6 +6,17 @@
 - [ ] Move genesis/vault/dns/certs off homelab or repair it (vault Raft data is written from the affected host).
 - [ ] `~/upgrade-logs/dns.log` on genesis (mode 0664) contains the three external-dns TSIG secrets in plaintext (old debug tasks). Delete or redact it; consider rotating the TSIG keys.
 
+## K3s stage/prod rollout (prepared 2026-12-23, not applied)
+
+Waiting on: homelab memtest, VLAN design (may change IPs below).
+- [x] VM specs in `pve/systems/k3s/` (stage .14/.20-.22, prod .17-.19/.23-.27; 4 vCPU / 8 GiB, spread over all four nodes); inventory groups already match.
+- [x] homelab-k3s: stage/prod promoted from dev (commit 9e44c5b, NOT pushed; pushing also applies the dev MetalLB/sealed-secrets fixes).
+- [x] `vars/prod/vars.yaml`: domain `prod.lab`, Argo CD ingress `argocd.prod.lab` (matches stage).
+- [ ] Vault: create `secret/k3s/{stage,prod}/external-dns-tsig` (tsig-keyname `external-dns-<env>`, tsig-secret = `secret/k3s/external-dns:<env>`, tsig-secret-alg `hmac-sha256`) and `secret/k3s/{stage,prod}/grafana`; check the ESO AppRole policy covers them.
+- [ ] DNS: add `k3s-prod-server.taylor.lan` A records (.17/.18/.19); remove stale PTRs if IPs change.
+- [ ] Create VMs with `pva vm create <spec> --confirm` (needs a PVE API token; none is configured on hermes).
+- [ ] `k3s-cluster.yaml -e env=stage`, `k3s-bootstrap.yaml -e env=stage`; verify apps Synced/Healthy and `*.stage.lab` records; then prod.
+
 ## PostgreSQL 19 upgrade (prepared 2026-12-23, not applied)
 
 - [x] Rename role `postgresql-18` -> `postgresql`, default `postgresql_major_version: "19"`; drop the non-existent `postgresql-contrib-19` package; refuse to install over an un-upgraded older cluster.
