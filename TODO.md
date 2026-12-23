@@ -1,9 +1,11 @@
 # TODO
 
-## Homelab host memory corruption (2026-12-23) — BLOCKER
+## Homelab host memory corruption (2026-12-23) — resolved by evacuation
+
+- [x] 2026-12-23: all guests moved off `homelab` (genesis/certs -> homelab3, vault -> homelab2, dns -> homelab4), disks hash-verified; stress tests now clean on all four. Playbooks can run from genesis again. Details: `homelab-cluster/docs/homelab-evacuation.md`.
 
 - [ ] The `homelab` PVE node (192.168.50.98) is corrupting memory again after ~1d 22h uptime. On 2026-12-23 the YAML stress test crashed or threw parse errors on genesis (.11) in 3/5 runs and on vault (.13) in 3/5 runs; VMs on homelab2/homelab4 (.50, .28) were clean. A `dns.yaml` run segfaulted. Rebooting genesis will not fix it (vault, a different VM on the same host, is affected too). Memtest the host; until it passes, run no playbooks from genesis and place no new VMs on homelab.
-- [ ] Move genesis/vault/dns/certs off homelab or repair it (vault Raft data is written from the affected host).
+- [x] Move genesis/vault/dns/certs off homelab.
 - [ ] `~/upgrade-logs/dns.log` on genesis (mode 0664) contains the three external-dns TSIG secrets in plaintext (old debug tasks). Delete or redact it; consider rotating the TSIG keys.
 
 ## K3s stage/prod rollout (prepared 2026-12-23, not applied)
