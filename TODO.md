@@ -12,7 +12,7 @@
 
 Waiting on: homelab memtest, VLAN design (may change IPs below).
 - [x] VM specs in `pve/systems/k3s/` (stage .14/.20-.22, prod .17-.19/.23-.27; 4 vCPU / 8 GiB, spread over all four nodes); inventory groups already match.
-- [x] homelab-k3s: stage/prod promoted from dev (commit 9e44c5b, NOT pushed; pushing also applies the dev MetalLB/sealed-secrets fixes).
+- [x] homelab-k3s: stage/prod promoted from dev (commit 9e44c5b, pushed 2026-12-23; dev MetalLB/sealed-secrets fixes live).
 - [x] `vars/prod/vars.yaml`: domain `prod.lab`, Argo CD ingress `argocd.prod.lab` (matches stage).
 - [ ] Vault: create `secret/k3s/{stage,prod}/external-dns-tsig` (tsig-keyname `external-dns-<env>`, tsig-secret = `secret/k3s/external-dns:<env>`, tsig-secret-alg `hmac-sha256`) and `secret/k3s/{stage,prod}/grafana`; check the ESO AppRole policy covers them.
 - [ ] DNS: add `k3s-prod-server.taylor.lan` A records (.17/.18/.19); remove stale PTRs if IPs change.
@@ -30,7 +30,7 @@ Waiting on: homelab memtest, VLAN design (may change IPs below).
 
 - [x] `technitium-dns` role base64-encoded already-base64 TSIG secrets, so Technitium held different keys and every ExternalDNS update failed with `bad authentication`. Fixed in the role (commit 87d5648); synced, not applied.
 - [x] 2026-12-23: applied. TSIG auth works (no more `bad authentication`). Also enabled zone transfer of the lab zones for each env's TSIG key only (ExternalDNS lists records via AXFR).
-- [ ] Push homelab-k3s (commit cc0bce0 adds `--rfc2136-tsig-axfr`); until then dev ExternalDNS re-adds its records each loop (harmless). The `*.dev.lab -> .29` records are stale but still work (.29 also serves ingress); delete them after the push if you like.
+- [x] 2026-12-23: pushed homelab-k3s cc0bce0 (`--rfc2136-tsig-axfr`). Dev ExternalDNS now reads the zone, took ownership, removed the stale `*.dev.lab -> .29` records and reports "All records are already up to date".
 
 ## Homelab Version Refresh (2026-12-21)
 
