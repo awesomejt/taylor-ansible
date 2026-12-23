@@ -96,6 +96,13 @@ ollama_nginx_ssl_enable: true
 technitium_zones: 
   - name: "dev.lab"
     type: "Primary"
+    # ExternalDNS (rfc2136) lists records via AXFR; allow it only for this env's TSIG key
+    zone_transfer: "UseSpecifiedNetworkACL"
+    zone_transfer_network_acl:
+      - "192.168.50.0/24"
+      - "10.42.0.0/16"
+    zone_transfer_tsig_key_names:
+      - "{{ k3s_external_dns_rfc2136_tsig_keyname_dev }}"
     # allow updates authenticated by TSIG `external-dns-dev` key for A/AAAA records
     update: "UseSpecifiedNetworkACL"
     update_network_acl:
@@ -111,6 +118,13 @@ technitium_zones:
           - "TXT"
   - name: "prod.lab"
     type: "Primary"
+    # ExternalDNS (rfc2136) lists records via AXFR; allow it only for this env's TSIG key
+    zone_transfer: "UseSpecifiedNetworkACL"
+    zone_transfer_network_acl:
+      - "192.168.50.0/24"
+      - "10.42.0.0/16"
+    zone_transfer_tsig_key_names:
+      - "{{ k3s_external_dns_rfc2136_tsig_keyname_prod }}"
     # allow updates authenticated by TSIG `external-dns-prod` key for A/AAAA records
     update: "UseSpecifiedNetworkACL"
     update_network_acl:
@@ -126,6 +140,13 @@ technitium_zones:
           - "TXT"
   - name: "stage.lab"
     type: "Primary"
+    # ExternalDNS (rfc2136) lists records via AXFR; allow it only for this env's TSIG key
+    zone_transfer: "UseSpecifiedNetworkACL"
+    zone_transfer_network_acl:
+      - "192.168.50.0/24"
+      - "10.42.0.0/16"
+    zone_transfer_tsig_key_names:
+      - "{{ k3s_external_dns_rfc2136_tsig_keyname_stage }}"
     # allow updates authenticated by TSIG `external-dns-stage` key for A/AAAA records
     update: "UseSpecifiedNetworkACL"
     update_network_acl:

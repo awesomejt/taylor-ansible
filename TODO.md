@@ -23,13 +23,14 @@ Waiting on: homelab memtest, VLAN design (may change IPs below).
 
 - [x] Rename role `postgresql-18` -> `postgresql`, default `postgresql_major_version: "19"`; drop the non-existent `postgresql-contrib-19` package; refuse to install over an un-upgraded older cluster.
 - [x] Add `postgres-upgrade.yaml` (pg_dumpall backup, pg_upgradecluster -m upgrade, verify DB list, analyze, old cluster start=manual). Tested end-to-end in a local Ubuntu 26.04 container (fresh upgrade, rerun no-op, auto-created 19/main drop, drop_old).
-- [ ] After homelab is fixed: sync, then on the Ansible host run `postgres-upgrade.yaml` + `postgres.yaml` for `-e env=dev`, verify, then stage, then prod. Prod clients on 192.168.50.50 (Harbor, LLDAP, LiteLLM, Open WebUI, Vikunja, web-memory, blocklist, ATB/AWB) are disconnected for a few minutes; restart any that do not reconnect.
+- [x] 2026-12-23: upgraded dev (.28), stage (.16), prod (.15) to 19.0 and reran `postgres.yaml`. Backups in `/var/backups/postgresql/` on each host; 18 clusters kept on 5433, start=manual. Prod clients (Harbor, LiteLLM, Vikunja) reconnected by themselves; all docker containers unchanged and healthy. Prod clients on 192.168.50.50 (Harbor, LLDAP, LiteLLM, Open WebUI, Vikunja, web-memory, blocklist, ATB/AWB) are disconnected for a few minutes; restart any that do not reconnect.
 - [ ] After a few clean days, drop the 18 clusters: `-e postgresql_upgrade_drop_old=true`.
 
 ## ExternalDNS TSIG (2026-12-23)
 
 - [x] `technitium-dns` role base64-encoded already-base64 TSIG secrets, so Technitium held different keys and every ExternalDNS update failed with `bad authentication`. Fixed in the role (commit 87d5648); synced, not applied.
-- [ ] After homelab is fixed: `ansible-playbook -i inventory.ini dns.yaml --tags technitium --vault-password-file ~/avpass`, then check `kubectl -n external-dns logs deploy/external-dns` on k3s-dev for successful updates and delete the stale `*.dev.lab -> 192.168.50.29` A records.
+- [x] 2026-12-23: applied. TSIG auth works (no more `bad authentication`). Also enabled zone transfer of the lab zones for each env's TSIG key only (ExternalDNS lists records via AXFR).
+- [ ] Push homelab-k3s (commit cc0bce0 adds `--rfc2136-tsig-axfr`); until then dev ExternalDNS re-adds its records each loop (harmless). The `*.dev.lab -> .29` records are stale but still work (.29 also serves ingress); delete them after the push if you like.
 
 ## Homelab Version Refresh (2026-12-21)
 

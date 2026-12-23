@@ -312,6 +312,12 @@
             and ((item.get('zone_transfer_network_acl') or []) | join(','))
             or 'false'
         }}
+      zoneTransferTsigKeyNames: >-
+        {{
+          ((item.get('zone_transfer_tsig_key_names') or []) | length) > 0
+            and ((item.get('zone_transfer_tsig_key_names') or []) | join(','))
+            or 'false'
+        }}
       notify: "{{ item.get('notify', '') }}"
       notifyNameServers: >-
         {{
