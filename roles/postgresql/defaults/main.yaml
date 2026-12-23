@@ -1,11 +1,11 @@
-postgresql_major_version: "18"
+postgresql_major_version: "19"
 postgresql_repo_key_path: /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
 postgresql_repo_dir: /usr/share/postgresql-common/pgdg
 
+# contrib modules ship inside postgresql-<major> (there is no postgresql-contrib-19 package).
 postgresql_packages:
   - postgresql-common
   - "postgresql-{{ postgresql_major_version }}"
-  - "postgresql-contrib-{{ postgresql_major_version }}"
 
 postgresql_python_packages:
   - python3-psycopg2
@@ -25,3 +25,10 @@ postgresql_db_owner: "{{ postgresql_db_user }}"
 postgresql_db_user_password: ""
 postgresql_db_encoding: UTF8
 postgresql_db_template: template0
+
+# In-place major upgrade (postgres-upgrade.yaml). The old cluster is kept, stopped,
+# on another port for rollback until postgresql_upgrade_drop_old is set.
+postgresql_upgrade_from_version: "18"
+postgresql_upgrade_method: upgrade   # pg_upgrade copy mode; old data directory untouched
+postgresql_upgrade_backup_dir: /var/backups/postgresql
+postgresql_upgrade_drop_old: false

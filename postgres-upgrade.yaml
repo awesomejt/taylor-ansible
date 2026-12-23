@@ -1,0 +1,271 @@
+---
+# In-place PostgreSQL major upgrade (default 18 -> 19) using pg_upgradecluster.
+#
+# Usage, on the Ansible host, one environment at a time (dev -> stage -> prod):
+#   ansible-playbook -i inventory.ini postgres-upgrade.yaml -e env=dev --vault-password-file ~/avpass
+#   ansible-playbook -i inventory.ini postgres.yaml          -e env=dev --vault-password-file ~/avpass
+#
+# What it does per host:
+#   1. Stops early if <to>/main already serves the port (idempotent rerun).
+#   2. Takes a gzip'd pg_dumpall to {{ postgresql_upgrade_backup_dir }} (root, 0600).
+#   3. Installs postgresql-<to>, drops the empty <to>/main cluster the package
+#      auto-creates, and runs `pg_upgradecluster -m upgrade` (pg_upgrade copy mode:
+#      the old data directory is not modified).
+#   4. Verifies the database list matches, analyzes, and sets the old cluster to
+#      start.conf=manual so it does not come up on boot (it keeps its data and the
+#      next free port, for rollback).
+#
+# Downtime: clients are disconnected while pg_upgrade runs (minutes for these
+# small databases). Prod clients live on the docker VM (192.168.50.50): Harbor,
+# LLDAP, LiteLLM, Open WebUI, Vikunja, web-memory, blocklist, ATB/AWB.
+#
+# Rollback (before any important writes land on the new cluster):
+#   sudo pg_ctlcluster <to> main stop
+#   sudo pg_conftool <to> main set port 5433 && echo manual | sudo tee /etc/postgresql/<to>/main/start.conf
+#   sudo pg_conftool <from> main set port 5432 && echo auto | sudo tee /etc/postgresql/<from>/main/start.conf
+#   sudo pg_ctlcluster <from> main start
+# Or restore the pg_dumpall file into a fresh cluster.
+#
+# Drop the old cluster after the new one has run cleanly for a while:
+#   ansible-playbook -i inventory.ini postgres-upgrade.yaml -e env=<env> -e postgresql_upgrade_drop_old=true --vault-password-file ~/avpass
+
+- name: Upgrade PostgreSQL major version
+  hosts: "postgres_{{ env | default('none') }}"
+  serial: 1
+  become: true
+  vars_files:
+    - roles/postgresql/defaults/main.yaml
+    - "vars/{{ env }}/vars.yaml"
+  vars:
+    pg_from: "{{ postgresql_upgrade_from_version | string }}"
+    pg_to: "{{ postgresql_major_version | string }}"
+    pg_cluster: "{{ postgresql_cluster_name }}"
+    pg_port: "{{ postgresql_port | string }}"
+    pg_db_list_sql: "select datname from pg_database where not datistemplate order by 1"
+  pre_tasks:
+    - name: Require an explicit environment
+      ansible.builtin.assert:
+        that:
+          - env is defined
+          - env in ['dev', 'stage', 'prod']
+          - (pg_to | int) > (pg_from | int)
+        fail_msg: "Pass -e env=dev|stage|prod. Upgrades {{ pg_from }} -> {{ pg_to }}."
+      delegate_to: localhost
+      become: false
+
+    - name: Wait for apt locks to be released
+      ansible.builtin.shell: |
+        while fuser /var/lib/apt/lists/lock /var/lib/dpkg/lock \
+                    /var/lib/dpkg/lock-frontend /var/cache/apt/archives/lock >/dev/null 2>&1; do
+          echo "Waiting for apt lock..."
+          sleep 10
+        done
+      changed_when: false
+      timeout: 600
+
+  tasks:
+    - name: List PostgreSQL clusters
+      ansible.builtin.command: pg_lsclusters --no-header
+      register: pg_clusters_before
+      changed_when: false
+
+    - name: Parse cluster state
+      ansible.builtin.set_fact:
+        # Each entry: [version, cluster, port, status, ...]
+        pg_rows: "{{ pg_clusters_before.stdout_lines | map('split') | list }}"
+
+    - name: Locate the source and target clusters
+      ansible.builtin.set_fact:
+        pg_from_row: "{{ pg_rows | selectattr('0', 'equalto', pg_from) | selectattr('1', 'equalto', pg_cluster) | first | default([]) }}"
+        pg_to_row: "{{ pg_rows | selectattr('0', 'equalto', pg_to) | selectattr('1', 'equalto', pg_cluster) | first | default([]) }}"
+
+    - name: Skip hosts that are already upgraded
+      when:
+        - pg_to_row | length > 0
+        - pg_to_row[2] == pg_port
+        - pg_to_row[3] is match('online')
+        - not (postgresql_upgrade_drop_old | bool)
+      block:
+        - name: Report already upgraded
+          ansible.builtin.debug:
+            msg: "{{ inventory_hostname }}: {{ pg_to }}/{{ pg_cluster }} already serves port {{ pg_port }}; nothing to do."
+
+        - name: End play for this host
+          ansible.builtin.meta: end_host
+
+    - name: Upgrade the cluster to {{ pg_to }}
+      when: not (pg_to_row | length > 0 and pg_to_row[2] == pg_port)
+      block:
+        - name: Require the source cluster to be online on the service port
+          ansible.builtin.assert:
+            that:
+              - pg_from_row | length > 0
+              - pg_from_row[2] == pg_port
+              - pg_from_row[3] is match('online')
+            fail_msg: "Expected {{ pg_from }}/{{ pg_cluster }} online on port {{ pg_port }}; found: {{ pg_clusters_before.stdout }}"
+
+        - name: Record databases before the upgrade
+          become: true
+          become_user: postgres
+          ansible.builtin.command: psql -p {{ pg_port }} -Atc "{{ pg_db_list_sql }}"
+          register: pg_dbs_before
+          changed_when: false
+
+        - name: Create backup directory
+          ansible.builtin.file:
+            path: "{{ postgresql_upgrade_backup_dir }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0700"
+
+        - name: Set backup file name
+          ansible.builtin.set_fact:
+            pg_backup_file: "{{ postgresql_upgrade_backup_dir }}/pg{{ pg_from }}-{{ pg_cluster }}-{{ ansible_facts.date_time.iso8601_basic_short }}.sql.gz"
+
+        - name: Take a full pg_dumpall backup
+          ansible.builtin.shell: |
+            set -euo pipefail
+            umask 077
+            runuser -u postgres -- pg_dumpall -p {{ pg_port }} | gzip -c > "{{ pg_backup_file }}"
+            gzip -t "{{ pg_backup_file }}"
+          args:
+            executable: /bin/bash
+          changed_when: true
+
+        - name: Install PostgreSQL packages for {{ pg_to }}
+          ansible.builtin.apt:
+            name: "{{ postgresql_packages }}"
+            state: present
+            update_cache: true
+
+        - name: List clusters after package install
+          ansible.builtin.command: pg_lsclusters --no-header
+          register: pg_clusters_installed
+          changed_when: false
+
+        - name: Find the auto-created target cluster
+          ansible.builtin.set_fact:
+            pg_new_row: >-
+              {{ pg_clusters_installed.stdout_lines | map('split') | list
+                 | selectattr('0', 'equalto', pg_to) | selectattr('1', 'equalto', pg_cluster)
+                 | first | default([]) }}
+
+        - name: Check the auto-created target cluster is empty
+          when: pg_new_row | length > 0
+          block:
+            - name: Start the auto-created cluster so it can be inspected
+              ansible.builtin.command: pg_ctlcluster {{ pg_to }} {{ pg_cluster }} start
+              when: pg_new_row[3] is not match('online')
+              changed_when: true
+
+            - name: Count user databases in the auto-created cluster
+              become: true
+              become_user: postgres
+              ansible.builtin.command: >-
+                psql -p {{ pg_new_row[2] }} -Atc
+                "select count(*) from pg_database where not datistemplate and datname <> 'postgres'"
+              register: pg_new_user_dbs
+              changed_when: false
+
+            - name: Refuse to drop a target cluster that holds data
+              ansible.builtin.assert:
+                that:
+                  - (pg_new_user_dbs.stdout | trim | int) == 0
+                fail_msg: >-
+                  {{ pg_to }}/{{ pg_cluster }} already contains {{ pg_new_user_dbs.stdout | trim }} user database(s).
+                  Inspect it by hand; this playbook only drops the empty cluster the package creates.
+
+            - name: Drop the empty auto-created target cluster
+              ansible.builtin.command: pg_dropcluster --stop {{ pg_to }} {{ pg_cluster }}
+              changed_when: true
+
+        - name: Run pg_upgradecluster
+          ansible.builtin.command: >-
+            pg_upgradecluster -v {{ pg_to }} -m {{ postgresql_upgrade_method }} {{ pg_from }} {{ pg_cluster }}
+          register: pg_upgrade_result
+          changed_when: true
+
+        - name: Show pg_upgradecluster output
+          ansible.builtin.debug:
+            var: pg_upgrade_result.stdout_lines
+
+    - name: List clusters after the upgrade
+      ansible.builtin.command: pg_lsclusters --no-header
+      register: pg_clusters_after
+      changed_when: false
+
+    - name: Parse clusters after the upgrade
+      ansible.builtin.set_fact:
+        pg_after_to: >-
+          {{ pg_clusters_after.stdout_lines | map('split') | list
+             | selectattr('0', 'equalto', pg_to) | selectattr('1', 'equalto', pg_cluster) | first | default([]) }}
+        pg_after_from: >-
+          {{ pg_clusters_after.stdout_lines | map('split') | list
+             | selectattr('0', 'equalto', pg_from) | selectattr('1', 'equalto', pg_cluster) | first | default([]) }}
+
+    - name: Verify the new cluster serves the port
+      ansible.builtin.assert:
+        that:
+          - pg_after_to | length > 0
+          - pg_after_to[2] == pg_port
+          - pg_after_to[3] is match('online')
+        fail_msg: "{{ pg_to }}/{{ pg_cluster }} is not online on port {{ pg_port }}: {{ pg_clusters_after.stdout }}"
+
+    - name: Record databases after the upgrade
+      become: true
+      become_user: postgres
+      ansible.builtin.command: psql -p {{ pg_port }} -Atc "{{ pg_db_list_sql }}"
+      register: pg_dbs_after
+      changed_when: false
+
+    - name: Verify no database went missing
+      ansible.builtin.assert:
+        that:
+          - pg_dbs_before.stdout_lines == pg_dbs_after.stdout_lines
+        fail_msg: "Database list changed. Before: {{ pg_dbs_before.stdout_lines }} After: {{ pg_dbs_after.stdout_lines }}"
+      when: pg_dbs_before is not skipped
+
+    - name: Refresh planner statistics on the new cluster  # noqa: no-handler
+      become: true
+      become_user: postgres
+      ansible.builtin.command: vacuumdb -p {{ pg_port }} --all --analyze-in-stages
+      when: pg_upgrade_result is defined and pg_upgrade_result is changed
+      changed_when: true
+
+    - name: Keep the old cluster from starting on boot
+      ansible.builtin.copy:
+        dest: "/etc/postgresql/{{ pg_from }}/{{ pg_cluster }}/start.conf"
+        content: "manual\n"
+        owner: postgres
+        group: postgres
+        mode: "0644"
+      when:
+        - pg_after_from | length > 0
+        - not (postgresql_upgrade_drop_old | bool)
+
+    - name: Drop the old cluster and packages
+      when:
+        - postgresql_upgrade_drop_old | bool
+        - pg_after_from | length > 0
+      block:
+        - name: Drop the old cluster
+          ansible.builtin.command: pg_dropcluster --stop {{ pg_from }} {{ pg_cluster }}
+          changed_when: true
+
+        - name: Remove old PostgreSQL packages
+          ansible.builtin.apt:
+            name:
+              - "postgresql-{{ pg_from }}"
+              - "postgresql-client-{{ pg_from }}"
+              - "postgresql-{{ pg_from }}-jit"
+            state: absent
+            purge: true
+
+    - name: Summary
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: {{ pg_to }}/{{ pg_cluster }} online on {{ pg_port }}.
+          Backup: {{ pg_backup_file | default('n/a (no upgrade this run)') }}.
+          Old cluster: {{ 'removed' if (postgresql_upgrade_drop_old | bool) or pg_after_from | length == 0 else pg_after_from[:4] | join(' ') }}.
+          Next: ansible-playbook -i inventory.ini postgres.yaml -e env={{ env }} --vault-password-file ~/avpass

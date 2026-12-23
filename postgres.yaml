@@ -1,4 +1,4 @@
-- name: PostgreSQL 18 Setup
+- name: PostgreSQL Setup
   hosts: "postgres_{{ env | default('prod') }}"
   vars_files:
     - "vars/{{ env | default('prod') }}/vars.yaml"
@@ -45,7 +45,7 @@
   roles:
     - updates
     - common
-    - role: postgresql-18
+    - role: postgresql
       vars:
         postgresql_manage_app_db: "{{ not (postgresql_use_list_bootstrap | bool) }}"
         postgresql_db_user_password: "{{ vault_postgresql_dbpass | default('') }}"

@@ -11,3 +11,9 @@
 - After a Technitium restart, systemd-resolved on clients can stay on the 8.8.8.8 fallback for the eth0 link (`taylor.lan` routing domain), so `*.taylor.lan` returns NXDOMAIN. Fix: `systemctl restart systemd-resolved`. This broke the Portainer readiness check on 2026-12-22.
 - If a play fails after a template changed, its handlers are lost, and the rerun sees no change, so the container keeps the old image (happened to Portainer). Check `docker ps` image tags after a failed run.
 
+
+### PostgreSQL / DNS / homelab host (2026-12-23)
+
+- PostgreSQL role is now `roles/postgresql` (major from `postgresql_major_version`, default 19). Major upgrades go through `postgres-upgrade.yaml` (pg_upgradecluster copy mode, old cluster kept at start=manual on the next port). PGDG has no `postgresql-contrib-<major>` package for 19; contrib ships in `postgresql-<major>`. On these hosts postgresql-common did not auto-create `<new>/main` on package install, but the playbook handles it if it does.
+- Technitium TSIG `sharedSecret` values must be passed as stored in Vault (`secret/k3s/external-dns`, already base64). The role used to `b64encode` them again, which broke ExternalDNS for every env. ESO reads the dev key from `secret/k3s/dev/external-dns-tsig` (same value as `secret/k3s/external-dns:dev`); stage/prod paths do not exist yet.
+- The homelab-host memory corruption is not fixed by reboots: it came back within ~2 days. A genesis segfault is a host problem, not a genesis problem.

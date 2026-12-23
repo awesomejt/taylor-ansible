@@ -362,7 +362,8 @@ The corresponding root application paths are:
 - `clusters/stage`
 - `clusters/prod`
 
-Run PostgreSQL 18 setup against hosts in the `postgres` inventory group:
+Run PostgreSQL setup (role `postgresql`, major version `postgresql_major_version`, default 19)
+against hosts in the `postgres` inventory group:
 
 ```bash
 ansible-galaxy collection install community.postgresql
@@ -370,6 +371,18 @@ ansible-playbook -i inventory.ini postgres.yaml -e env=prod --ask-vault-pass
 ```
 
 The PostgreSQL playbook expects `vault_postgresql_dbpass` in `vars/<env>/secrets.yaml`.
+
+Existing clusters are upgraded in place with `postgres-upgrade.yaml` (18 -> 19 by default:
+pg_dumpall backup, `pg_upgradecluster -m upgrade`, old cluster kept stopped for rollback).
+Run it per environment, dev -> stage -> prod, then rerun `postgres.yaml` for that environment:
+
+```bash
+ansible-playbook -i inventory.ini postgres-upgrade.yaml -e env=dev --vault-password-file ~/avpass
+ansible-playbook -i inventory.ini postgres.yaml -e env=dev --vault-password-file ~/avpass
+```
+
+The role refuses to install a new major while an older cluster still serves the port.
+See the header of `postgres-upgrade.yaml` for rollback and for dropping the old cluster.
 You can override the default app DB/user (`app`/`app`) with extra vars, for example:
 
 ```bash

@@ -2,7 +2,7 @@
   ansible.builtin.assert:
     that:
       - ansible_os_family == "Debian"
-    fail_msg: "postgresql-18 role currently supports Debian/Ubuntu only"
+    fail_msg: "postgresql role currently supports Debian/Ubuntu only"
 
 - name: Install packages required to configure PGDG repository
   become: true
@@ -38,7 +38,27 @@
     filename: pgdg
     update_cache: true
 
-- name: Install PostgreSQL 18 packages
+- name: Find an older-major cluster still serving the PostgreSQL port
+  become: true
+  ansible.builtin.shell: |
+    set -o pipefail
+    pg_lsclusters --no-header | awk -v v="{{ postgresql_major_version }}" -v p="{{ postgresql_port }}" \
+      '$1 != v && $3 == p && $4 ~ /^online/ { print $1 "/" $2 }'
+  args:
+    executable: /bin/bash
+  register: postgresql_blocking_clusters
+  changed_when: false
+  failed_when: false  # pg_lsclusters does not exist yet on a fresh host
+
+- name: Refuse to install a new major over an un-upgraded cluster
+  ansible.builtin.assert:
+    that:
+      - (postgresql_blocking_clusters.stdout | trim | length) == 0
+    fail_msg: >-
+      Cluster {{ postgresql_blocking_clusters.stdout | trim }} still serves port {{ postgresql_port }}.
+      Run postgres-upgrade.yaml -e env=<env> first.
+
+- name: Install PostgreSQL packages for major {{ postgresql_major_version }}
   become: true
   ansible.builtin.apt:
     name: "{{ postgresql_packages }}"

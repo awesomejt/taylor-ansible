@@ -1,5 +1,23 @@
 # TODO
 
+## Homelab host memory corruption (2026-12-23) — BLOCKER
+
+- [ ] The `homelab` PVE node (192.168.50.98) is corrupting memory again after ~1d 22h uptime. On 2026-12-23 the YAML stress test crashed or threw parse errors on genesis (.11) in 3/5 runs and on vault (.13) in 3/5 runs; VMs on homelab2/homelab4 (.50, .28) were clean. A `dns.yaml` run segfaulted. Rebooting genesis will not fix it (vault, a different VM on the same host, is affected too). Memtest the host; until it passes, run no playbooks from genesis and place no new VMs on homelab.
+- [ ] Move genesis/vault/dns/certs off homelab or repair it (vault Raft data is written from the affected host).
+- [ ] `~/upgrade-logs/dns.log` on genesis (mode 0664) contains the three external-dns TSIG secrets in plaintext (old debug tasks). Delete or redact it; consider rotating the TSIG keys.
+
+## PostgreSQL 19 upgrade (prepared 2026-12-23, not applied)
+
+- [x] Rename role `postgresql-18` -> `postgresql`, default `postgresql_major_version: "19"`; drop the non-existent `postgresql-contrib-19` package; refuse to install over an un-upgraded older cluster.
+- [x] Add `postgres-upgrade.yaml` (pg_dumpall backup, pg_upgradecluster -m upgrade, verify DB list, analyze, old cluster start=manual). Tested end-to-end in a local Ubuntu 26.04 container (fresh upgrade, rerun no-op, auto-created 19/main drop, drop_old).
+- [ ] After homelab is fixed: sync, then on the Ansible host run `postgres-upgrade.yaml` + `postgres.yaml` for `-e env=dev`, verify, then stage, then prod. Prod clients on 192.168.50.50 (Harbor, LLDAP, LiteLLM, Open WebUI, Vikunja, web-memory, blocklist, ATB/AWB) are disconnected for a few minutes; restart any that do not reconnect.
+- [ ] After a few clean days, drop the 18 clusters: `-e postgresql_upgrade_drop_old=true`.
+
+## ExternalDNS TSIG (2026-12-23)
+
+- [x] `technitium-dns` role base64-encoded already-base64 TSIG secrets, so Technitium held different keys and every ExternalDNS update failed with `bad authentication`. Fixed in the role (commit 87d5648); synced, not applied.
+- [ ] After homelab is fixed: `ansible-playbook -i inventory.ini dns.yaml --tags technitium --vault-password-file ~/avpass`, then check `kubectl -n external-dns logs deploy/external-dns` on k3s-dev for successful updates and delete the stale `*.dev.lab -> 192.168.50.29` A records.
+
 ## Homelab Version Refresh (2026-12-21)
 
 Applied 2026-12-21/22 after the hypervisor reboot. Everything reachable is upgraded except step-ca. Run logs: `~/upgrade-logs/*.log` on 192.168.50.11.
