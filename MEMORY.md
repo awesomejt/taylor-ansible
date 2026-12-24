@@ -17,3 +17,12 @@
 - PostgreSQL role is now `roles/postgresql` (major from `postgresql_major_version`, default 19). Major upgrades go through `postgres-upgrade.yaml` (pg_upgradecluster copy mode, old cluster kept at start=manual on the next port). PGDG has no `postgresql-contrib-<major>` package for 19; contrib ships in `postgresql-<major>`. On these hosts postgresql-common did not auto-create `<new>/main` on package install, but the playbook handles it if it does.
 - Technitium TSIG `sharedSecret` values must be passed as stored in Vault (`secret/k3s/external-dns`, already base64). The role used to `b64encode` them again, which broke ExternalDNS for every env. ESO reads the dev key from `secret/k3s/dev/external-dns-tsig` (same value as `secret/k3s/external-dns:dev`); stage/prod paths do not exist yet.
 - The homelab-host memory corruption is not fixed by reboots: it came back within ~2 days. A genesis segfault is a host problem, not a genesis problem.
+
+## OPNsense K3s gateway (2026-12-23)
+
+- VM settings live in `pve/systems/core/opnsense.yaml`. This appliance uses an
+  official installer and Proxmox network tags on three VirtIO NICs.
+- `opnsense.yaml` manages the dedicated router from genesis. The policy is in
+  `vars/common/opnsense.yaml`. The role owns the router's interface, gateway,
+  and firewall settings. Use its Proxmox serial console for initial bootstrap
+  and recovery.

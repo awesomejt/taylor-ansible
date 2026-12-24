@@ -1,0 +1,34 @@
+---
+- name: Apply the router configuration through its native PHP configuration API
+  # OPNsense root uses csh. Decode the script into a POSIX shell on the guest.
+  ansible.builtin.raw: "printf %s {{ opnsense_apply_script | b64encode | quote }} | base64 -d | /bin/sh"
+  vars:
+    opnsense_apply_script: |
+      set -eu
+      umask 077
+      OPNSENSE_INTENT=$(mktemp)
+      export OPNSENSE_INTENT
+      trap 'rm -f "$OPNSENSE_INTENT"' EXIT
+      printf '%s\n' {{ opnsense_intent | to_json | quote }} > "$OPNSENSE_INTENT"
+      /usr/local/bin/php <<'OPNSENSE_PHP'
+      {{ lookup('ansible.builtin.file', role_path ~ '/files/configure.php') | indent(6) }}
+      OPNSENSE_PHP
+  register: opnsense_config
+  changed_when: "'changed' in opnsense_config.stdout_lines"
+  when: not ansible_check_mode
+
+- name: Reload firewall rules after a configuration change
+  ansible.builtin.raw: /usr/local/sbin/configctl filter reload
+  changed_when: true
+  when:
+    - opnsense_config is changed
+    - "'reboot-required' not in opnsense_config.stdout_lines"
+
+- name: Restart the router when interface or system settings change
+  ansible.builtin.reboot:
+    reboot_command: /sbin/shutdown -r now
+    boot_time_command: /sbin/sysctl -n kern.boottime
+    reboot_timeout: 240
+  when:
+    - opnsense_config is changed
+    - "'reboot-required' in opnsense_config.stdout_lines"

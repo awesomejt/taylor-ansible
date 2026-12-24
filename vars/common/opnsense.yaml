@@ -1,0 +1,25 @@
+---
+opnsense_intent:
+  lan_ip: 192.168.50.2
+  upstream: 192.168.50.1
+  controller_ip: 192.168.50.11
+  dns: 192.168.50.53
+  https_services:
+    192.168.50.9: step-ca
+    192.168.50.13: Vault
+    192.168.50.50: Harbor
+  admin_hosts: [192.168.50.11, 192.168.50.120]
+  internal_networks:
+    - 10.0.0.0/8
+    - 100.64.0.0/10
+    - 127.0.0.0/8
+    - 169.254.0.0/16
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+  networks:
+    - { interface: opt1, device: vtnet1, name: k3s-dev, gateway: 192.168.20.1,
+        subnet: 192.168.20.0/24, ingress: 192.168.20.200, postgres: 192.168.50.28 }
+    - { interface: opt2, device: vtnet2, name: k3s-stage, gateway: 192.168.30.1,
+        subnet: 192.168.30.0/24, ingress: 192.168.30.200, postgres: 192.168.50.16 }
+    - { interface: opt3, device: vtnet3, name: k3s-prod, gateway: 192.168.40.1,
+        subnet: 192.168.40.0/24, ingress: 192.168.40.200, postgres: 192.168.50.15 }
