@@ -74,6 +74,7 @@ foreach ($intent['networks'] as $network) {
         add_rule($iface, $source, $address, 'tcp', '443', $service);
     }
     add_rule($iface, $source, $network['postgres'], 'tcp', '5432', 'Environment PostgreSQL');
+    add_rule($iface, $source, $intent['github_git_network'], 'tcp', '22', 'GitHub GitOps SSH');
     foreach ($intent['internal_networks'] as $internal) {
         add_rule($iface, $source, $internal, 'any', '', 'Block other private destinations', 'block');
     }

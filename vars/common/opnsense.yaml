@@ -8,6 +8,8 @@ opnsense_intent:
     192.168.50.9: step-ca
     192.168.50.13: Vault
     192.168.50.50: Harbor
+  # GitHub Git service range covering the local github.com DNS answers.
+  github_git_network: 140.82.112.0/20
   admin_hosts: [192.168.50.11, 192.168.50.120]
   internal_networks:
     - 10.0.0.0/8

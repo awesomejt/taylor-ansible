@@ -26,3 +26,12 @@
   `vars/common/opnsense.yaml`. The role owns the router's interface, gateway,
   and firewall settings. Use its Proxmox serial console for initial bootstrap
   and recovery.
+
+## K3s dev VLAN migration (2026-12-24)
+
+- The dev API name `k3s-dev-server.taylor.lan` now resolves to `192.168.20.11`.
+  The dev node is VM 105 and its Netplan and Proxmox cloud-init settings use
+  VLAN 20. The existing embedded etcd member's peer URL was moved in place.
+- Dev DNS transfer and update ACLs and PostgreSQL client ACLs include VLAN 20.
+  Argo CD uses GitHub SSH through OPNsense. The Traefik MetalLB address is
+  `192.168.20.200`.
