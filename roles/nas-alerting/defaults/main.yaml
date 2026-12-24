@@ -1,0 +1,73 @@
+---
+# Alerting stack on the Synology: Alertmanager, a small Prometheus,
+# blackbox_exporter and ntfy. All four share one LAN address on a macvlan
+# network, so they're reachable as alerts.taylor.lan / ntfy.taylor.lan without
+# clashing with DSM's own ports. The NAS host itself can't reach macvlan
+# addresses (normal macvlan behavior), so nothing here may depend on that.
+nas_alerting_docker: /usr/local/bin/docker
+nas_alerting_dir: /volume1/docker/alerting
+
+nas_alerting_ip: 192.168.50.17
+nas_alerting_parent_if: eth5
+nas_alerting_lan_subnet: 192.168.50.0/24
+nas_alerting_lan_gateway: 192.168.50.1
+nas_alerting_network: lan-macvlan
+nas_alerting_dns: 192.168.50.53
+
+nas_alerting_pause_image: registry.k8s.io/pause:3.10
+nas_alerting_alertmanager_image: quay.io/prometheus/alertmanager:v0.35.1
+nas_alerting_prometheus_image: quay.io/prometheus/prometheus:v3.17.0
+nas_alerting_blackbox_image: quay.io/prometheus/blackbox-exporter:v0.30.0
+nas_alerting_ntfy_image: binwiederhier/ntfy:v2.39.0
+
+nas_alerting_prometheus_retention: 30d
+
+nas_alerting_ntfy_base_url: http://ntfy.taylor.lan
+nas_alerting_ntfy_topic: homelab-alerts
+nas_alerting_ntfy_admin_user: jason
+
+# healthchecks.io ping URL for the dead-man heartbeat; empty disables it.
+nas_alerting_healthchecks_url: "{{ vault_healthchecks_nas_ping_url | default('') }}"
+
+nas_alerting_ca_host: "{{ groups['step_ca'][0] }}"
+nas_alerting_ca_src: /etc/step/certs/root_ca.crt
+
+# Prod probes stay off until the Synology VPN Server stops claiming
+# 192.168.40.0/24 (the NAS routes it into tun0 and can't reach VLAN 40).
+nas_alerting_probe_prod: false
+
+nas_alerting_icmp_targets:
+  - { target: 192.168.50.1, name: asus-router }
+  - { target: 192.168.50.95, name: homelab2 }
+  - { target: 192.168.50.96, name: homelab3 }
+  - { target: 192.168.50.97, name: homelab4 }
+
+nas_alerting_tcp_targets:
+  - { target: "192.168.50.9:443", name: step-ca }
+  - { target: "192.168.50.11:22", name: genesis }
+  - { target: "192.168.50.2:443", name: opnsense }
+  - { target: "192.168.50.15:5432", name: postgresql-prod }
+  - { target: "192.168.50.16:5432", name: postgresql-stage }
+  - { target: "192.168.50.28:5432", name: postgresql-dev }
+  - { target: "192.168.50.50:443", name: harbor }
+  - { target: "192.168.50.50:3890", name: lldap }
+  - { target: "192.168.20.11:6443", name: k3s-dev-api, cluster: dev }
+  - { target: "192.168.30.11:6443", name: k3s-stage-api, cluster: stage }
+
+nas_alerting_tcp_targets_prod:
+  - { target: "192.168.40.11:6443", name: k3s-prod-server1-api, cluster: prod }
+  - { target: "192.168.40.12:6443", name: k3s-prod-server2-api, cluster: prod }
+  - { target: "192.168.40.13:6443", name: k3s-prod-server3-api, cluster: prod }
+
+nas_alerting_http_targets:
+  - { target: "https://prometheus.dev.lab/-/healthy", name: prometheus-dev, cluster: dev }
+  - { target: "https://prometheus.stage.lab/-/healthy", name: prometheus-stage, cluster: stage }
+  - { target: "https://harbor.taylor.lan/api/v2.0/ping", name: harbor-api }
+  # 200 only when unsealed and active; sealed (503) fails the probe.
+  - { target: "https://vault.taylor.lan/v1/sys/health", name: vault }
+
+nas_alerting_http_targets_prod:
+  - { target: "https://prometheus.prod.lab/-/healthy", name: prometheus-prod, cluster: prod }
+
+nas_alerting_dns_targets:
+  - { target: "192.168.50.53", name: technitium }

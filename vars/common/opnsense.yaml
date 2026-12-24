@@ -11,6 +11,10 @@ opnsense_intent:
   # GitHub Git service range covering the local github.com DNS answers.
   github_git_network: 140.82.112.0/20
   admin_hosts: [192.168.50.11, 192.168.50.120]
+  # NAS alerting stack (alerts.taylor.lan): clusters push alerts to it, and it
+  # probes each cluster's API.
+  alerting_host: 192.168.50.17
+  alertmanager_port: '9093'
   internal_networks:
     - 10.0.0.0/8
     - 100.64.0.0/10

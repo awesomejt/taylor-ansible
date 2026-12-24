@@ -1,0 +1,92 @@
+# Managed by Ansible (roles/nas-alerting). Edit there, not in Container Manager.
+name: alerting
+
+networks:
+  {{ nas_alerting_network }}:
+    external: true
+
+services:
+  # Holds the shared LAN address; the other containers join its network.
+  netns:
+    image: {{ nas_alerting_pause_image }}
+    container_name: alerting-netns
+    restart: unless-stopped
+    networks:
+      {{ nas_alerting_network }}:
+        ipv4_address: {{ nas_alerting_ip }}
+    dns:
+      - {{ nas_alerting_dns }}
+    dns_search:
+      - taylor.lan
+
+  prometheus:
+    image: {{ nas_alerting_prometheus_image }}
+    container_name: alerting-prometheus
+    restart: unless-stopped
+    network_mode: service:netns
+    depends_on: [netns]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time={{ nas_alerting_prometheus_retention }}
+      - --web.external-url=http://alerts.taylor.lan:9090/
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./config/rules:/etc/prometheus/rules:ro
+      - ./prometheus-data:/prometheus
+    mem_limit: 1g
+
+  alertmanager:
+    image: {{ nas_alerting_alertmanager_image }}
+    container_name: alerting-alertmanager
+    restart: unless-stopped
+    network_mode: service:netns
+    depends_on: [netns]
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.external-url=http://alerts.taylor.lan:9093/
+    volumes:
+      - ./config/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./alertmanager-data:/alertmanager
+    mem_limit: 256m
+
+  blackbox:
+    image: {{ nas_alerting_blackbox_image }}
+    container_name: alerting-blackbox
+    restart: unless-stopped
+    network_mode: service:netns
+    depends_on: [netns]
+    command:
+      - --config.file=/etc/blackbox/blackbox.yml
+    cap_add: [NET_RAW]
+    volumes:
+      - ./config/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+      - ./config/root_ca.crt:/etc/blackbox/root_ca.crt:ro
+    mem_limit: 128m
+
+  ntfy:
+    image: {{ nas_alerting_ntfy_image }}
+    container_name: alerting-ntfy
+    restart: unless-stopped
+    network_mode: service:netns
+    depends_on: [netns]
+    command: serve
+    environment:
+      NTFY_BASE_URL: {{ nas_alerting_ntfy_base_url }}
+      NTFY_LISTEN_HTTP: ":80"
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      NTFY_CACHE_DURATION: 72h
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_ENABLE_LOGIN: "true"
+      NTFY_ENABLE_METRICS: "true"
+      # Forwards a content-free "poll" ping through ntfy.sh so iPhones get
+      # instant push; the alert text stays on this server.
+      NTFY_UPSTREAM_BASE_URL: https://ntfy.sh
+      NTFY_AUTH_USERS: "{{ nas_alerting_ntfy_admin_user }}:{{ vault_ntfy_admin_password_bcrypt | replace('$', '$$') }}:admin,alertmanager:{{ vault_ntfy_alertmanager_password_bcrypt | replace('$', '$$') }}:user"
+      NTFY_AUTH_ACCESS: "alertmanager:{{ nas_alerting_ntfy_topic }}:wo"
+      NTFY_AUTH_TOKENS: "alertmanager:{{ vault_ntfy_alertmanager_token }}:alertmanager"
+    volumes:
+      - ./ntfy-data:/var/lib/ntfy
+    mem_limit: 256m

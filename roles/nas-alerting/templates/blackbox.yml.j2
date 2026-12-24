@@ -1,0 +1,27 @@
+# Managed by Ansible (roles/nas-alerting).
+modules:
+  icmp:
+    prober: icmp
+    timeout: 5s
+    icmp:
+      preferred_ip_protocol: ip4
+  tcp_connect:
+    prober: tcp
+    timeout: 5s
+  http_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      valid_status_codes: []
+      tls_config:
+        ca_file: /etc/blackbox/root_ca.crt
+  dns_soa:
+    prober: dns
+    timeout: 5s
+    dns:
+      preferred_ip_protocol: ip4
+      transport_protocol: udp
+      query_name: taylor.lan
+      query_type: SOA
+      valid_rcodes: [NOERROR]

@@ -1,0 +1,58 @@
+# Managed by Ansible (roles/nas-alerting).
+groups:
+  - name: nas-heartbeat
+    rules:
+      # Always firing. Alertmanager forwards it to healthchecks.io every minute;
+      # if the pings stop, healthchecks.io alerts from outside the homelab.
+      - alert: NasWatchdog
+        expr: vector(1)
+        labels:
+          severity: none
+          heartbeat: healthchecks
+        annotations:
+          summary: Heartbeat from the NAS alerting stack.
+
+  - name: nas-probes
+    rules:
+      - alert: ProbeFailed
+        expr: probe_success == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ '{{' }} $labels.name {{ '}}' }} is unreachable"
+          description: "{{ '{{' }} $labels.job {{ '}}' }} probe of {{ '{{' }} $labels.instance {{ '}}' }} has failed for 3 minutes."
+      - alert: ProbeSlow
+        expr: probe_duration_seconds > 4 and probe_success == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ '{{' }} $labels.name {{ '}}' }} is responding slowly"
+          description: "{{ '{{' }} $labels.instance {{ '}}' }} probes take {{ '{{' }} $value | humanizeDuration {{ '}}' }}."
+      - alert: CertificateExpiringSoon
+        expr: probe_ssl_earliest_cert_expiry - time() < 14 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Certificate for {{ '{{' }} $labels.name {{ '}}' }} expires soon"
+          description: "{{ '{{' }} $labels.instance {{ '}}' }} expires in {{ '{{' }} $value | humanizeDuration {{ '}}' }}."
+
+  - name: nas-self
+    rules:
+      - alert: NasAlertingTargetDown
+        expr: up{job=~"prometheus|alertmanager|blackbox|ntfy"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "NAS alerting component {{ '{{' }} $labels.job {{ '}}' }} is down"
+      - alert: NotificationsFailing
+        expr: rate(alertmanager_notifications_failed_total{integration="webhook"}[15m]) > 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: Alertmanager can't deliver some notifications
+          description: "Check the ntfy receiver and the healthchecks.io URL."

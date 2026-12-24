@@ -1,0 +1,12 @@
+---
+- name: Recreate alerting stack
+  ansible.builtin.command:
+    cmd: "{{ nas_alerting_docker }} compose up -d --force-recreate --remove-orphans"
+    chdir: "{{ nas_alerting_dir }}"
+  changed_when: true
+
+- name: Reload alerting configs
+  ansible.builtin.command:
+    cmd: "{{ nas_alerting_docker }} compose kill -s HUP prometheus alertmanager blackbox"
+    chdir: "{{ nas_alerting_dir }}"
+  changed_when: true

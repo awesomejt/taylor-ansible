@@ -1,0 +1,12 @@
+---
+# Alerting stack on the Synology (Alertmanager, Prometheus, blackbox, ntfy).
+# ansible-playbook nas-alerting.yaml --vault-password-file ~/avpass
+- name: Deploy the NAS alerting stack
+  hosts: "{{ target | default('synology') }}"
+  become: true
+  gather_facts: false
+  vars_files:
+    - vars/common/vars.yaml
+    - vars/common/secrets.yaml
+  roles:
+    - nas-alerting

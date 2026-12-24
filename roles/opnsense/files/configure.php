@@ -75,12 +75,21 @@ foreach ($intent['networks'] as $network) {
     }
     add_rule($iface, $source, $network['postgres'], 'tcp', '5432', 'Environment PostgreSQL');
     add_rule($iface, $source, $intent['github_git_network'], 'tcp', '22', 'GitHub GitOps SSH');
+    if (isset($intent['alerting_host'])) {
+        add_rule($iface, $source, $intent['alerting_host'], 'tcp', $intent['alertmanager_port'], 'NAS Alertmanager');
+    }
     foreach ($intent['internal_networks'] as $internal) {
         add_rule($iface, $source, $internal, 'any', '', 'Block other private destinations', 'block');
     }
+    // Ubuntu 26.04 chrony uses NTS: TCP 4460 for key exchange, then UDP 123.
+    add_rule($iface, $source, 'any', 'udp', '123', 'Internet NTP');
+    add_rule($iface, $source, 'any', 'tcp', '4460', 'Internet NTS key exchange');
     foreach (['80', '443'] as $port) {
         add_rule($iface, $source, 'any', 'tcp', $port, 'Internet web access');
         add_rule('lan', '192.168.50.0/24', $network['ingress'], 'tcp', $port, 'K3s ingress');
+    }
+    if (isset($intent['alerting_host'])) {
+        add_rule('lan', $intent['alerting_host'], $source, 'tcp', '6443', 'NAS alerting K3s API probe');
     }
     foreach ($intent['admin_hosts'] as $host) {
         foreach (['22', '6443'] as $port) {

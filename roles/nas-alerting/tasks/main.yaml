@@ -1,0 +1,93 @@
+---
+- name: Fetch the internal root CA from step-ca
+  ansible.builtin.slurp:
+    src: "{{ nas_alerting_ca_src }}"
+  delegate_to: "{{ nas_alerting_ca_host }}"
+  become: true
+  register: nas_alerting_ca
+
+- name: Create alerting directories
+  ansible.builtin.file:
+    path: "{{ nas_alerting_dir }}/{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode | default('0755') }}"
+  loop:
+    - { path: "" }
+    - { path: config }
+    - { path: config/rules }
+    - { path: prometheus-data, owner: "65534", group: "65534" }
+    - { path: alertmanager-data, owner: "65534", group: "65534" }
+    - { path: ntfy-data, mode: "0700" }
+
+- name: Install the root CA for HTTPS probes
+  ansible.builtin.copy:
+    content: "{{ nas_alerting_ca.content | b64decode }}"
+    dest: "{{ nas_alerting_dir }}/config/root_ca.crt"
+    mode: "0644"
+  notify: Reload alerting configs
+
+- name: Render configs
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ nas_alerting_dir }}/config/{{ item.dest }}"
+    mode: "{{ item.mode | default('0644') }}"
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+  loop:
+    - { src: prometheus.yml.j2, dest: prometheus.yml }
+    - { src: rules.yml.j2, dest: rules/nas.yml }
+    - { src: blackbox.yml.j2, dest: blackbox.yml }
+    # Holds the ntfy token and healthchecks URL; readable by the container user only.
+    - { src: alertmanager.yml.j2, dest: alertmanager.yml, mode: "0640", group: "65534" }
+  no_log: "{{ item.dest == 'alertmanager.yml' }}"
+  notify: Reload alerting configs
+
+- name: Render the Compose project
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ nas_alerting_dir }}/compose.yaml"
+    mode: "0600"
+  no_log: true
+  notify: Recreate alerting stack
+
+- name: Check for the macvlan network
+  ansible.builtin.command: "{{ nas_alerting_docker }} network inspect {{ nas_alerting_network }}"
+  register: nas_alerting_net
+  changed_when: false
+  failed_when: false
+
+- name: Create the macvlan network on the LAN
+  ansible.builtin.command: >-
+    {{ nas_alerting_docker }} network create -d macvlan
+    --subnet {{ nas_alerting_lan_subnet }} --gateway {{ nas_alerting_lan_gateway }}
+    --ip-range {{ nas_alerting_ip }}/32
+    -o parent={{ nas_alerting_parent_if }} {{ nas_alerting_network }}
+  when: nas_alerting_net.rc != 0
+  changed_when: true
+
+- name: Start the alerting stack
+  ansible.builtin.command:
+    cmd: "{{ nas_alerting_docker }} compose up -d --remove-orphans"
+    chdir: "{{ nas_alerting_dir }}"
+  register: nas_alerting_up
+  changed_when: "'Started' in nas_alerting_up.stderr or 'Created' in nas_alerting_up.stderr or 'Recreated' in nas_alerting_up.stderr"
+
+- name: Flush handlers before checking health
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for each component to report ready
+  ansible.builtin.command: >-
+    {{ nas_alerting_docker }} exec alerting-prometheus
+    wget -qO- {{ item }}
+  loop:
+    - http://127.0.0.1:9090/-/ready
+    - http://127.0.0.1:9093/-/ready
+    - http://127.0.0.1:9115/-/healthy
+    - http://127.0.0.1:80/v1/health
+  register: nas_alerting_ready
+  changed_when: false
+  until: nas_alerting_ready.rc == 0
+  retries: 20
+  delay: 3
