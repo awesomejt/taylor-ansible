@@ -5,6 +5,8 @@ networks:
   {{ nas_alerting_network }}:
     external: true
 
+# Configs are mounted as a directory, not single files: Ansible replaces files
+# by rename, and a single-file bind mount would keep the old copy.
 services:
   # Holds the shared LAN address; the other containers join its network.
   netns:
@@ -26,13 +28,12 @@ services:
     network_mode: service:netns
     depends_on: [netns]
     command:
-      - --config.file=/etc/prometheus/prometheus.yml
+      - --config.file=/config/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time={{ nas_alerting_prometheus_retention }}
       - --web.external-url=http://alerts.taylor.lan:9090/
     volumes:
-      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./config/rules:/etc/prometheus/rules:ro
+      - ./config:/config:ro
       - ./prometheus-data:/prometheus
     mem_limit: 1g
 
@@ -43,11 +44,11 @@ services:
     network_mode: service:netns
     depends_on: [netns]
     command:
-      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --config.file=/config/alertmanager.yml
       - --storage.path=/alertmanager
       - --web.external-url=http://alerts.taylor.lan:9093/
     volumes:
-      - ./config/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./config:/config:ro
       - ./alertmanager-data:/alertmanager
     mem_limit: 256m
 
@@ -58,11 +59,10 @@ services:
     network_mode: service:netns
     depends_on: [netns]
     command:
-      - --config.file=/etc/blackbox/blackbox.yml
+      - --config.file=/config/blackbox.yml
     cap_add: [NET_RAW]
     volumes:
-      - ./config/blackbox.yml:/etc/blackbox/blackbox.yml:ro
-      - ./config/root_ca.crt:/etc/blackbox/root_ca.crt:ro
+      - ./config:/config:ro
     mem_limit: 128m
 
   ntfy:
