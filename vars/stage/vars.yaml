@@ -1,6 +1,6 @@
 # Environment: stage
 k3s_domain_name: stage.lab
-k3s_server_name: k3s-stage-server1
+k3s_server_name: k3s-stage-server
 k3s_fqdn: "{{ k3s_server_name }}.{{ k3s_domain_name }}"
 k3s_api_domain_name: taylor.lan
 k3s_api_fqdn: "k3s-stage-server.taylor.lan"
@@ -12,6 +12,7 @@ postgresql_db_user: "postgres"
 postgresql_listen_addresses: "*"
 postgresql_allowed_client_cidrs:
   - "192.168.50.0/24"
+  - "192.168.30.0/24"
 postgresql_users:
   - cman
   - resolve
