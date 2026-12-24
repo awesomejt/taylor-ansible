@@ -65,6 +65,20 @@ services:
       - ./config:/config:ro
     mem_limit: 128m
 
+  snmp:
+    image: {{ nas_alerting_snmp_exporter_image }}
+    container_name: alerting-snmp
+    restart: unless-stopped
+    network_mode: service:netns
+    depends_on: [netns]
+    command:
+      # The image's built-in modules, plus our credentials.
+      - --config.file=/etc/snmp_exporter/snmp.yml
+      - --config.file=/config/snmp-auth.yml
+    volumes:
+      - ./config:/config:ro
+    mem_limit: 128m
+
   ntfy:
     image: {{ nas_alerting_ntfy_image }}
     container_name: alerting-ntfy

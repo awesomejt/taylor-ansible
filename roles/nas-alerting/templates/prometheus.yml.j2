@@ -48,6 +48,30 @@ scrape_configs:
   - job_name: ntfy
     static_configs:
       - targets: ["127.0.0.1:80"]
+{% if nas_alerting_snmp_enabled %}
+  - job_name: snmp-exporter
+    static_configs:
+      - targets: ["127.0.0.1:9116"]
+  # The NAS itself, over SNMP v3 via the host shim address.
+  - job_name: snmp-nas
+    scrape_interval: 60s
+    scrape_timeout: 30s
+    metrics_path: /snmp
+    params:
+      module: [system, synology]
+      auth: [nas_v3]
+    static_configs:
+      - targets: ["{{ nas_alerting_shim_ip }}"]
+        labels:
+          name: synology
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9116
+{% endif %}
 {{ probe_job('probe-icmp', 'icmp', nas_alerting_icmp_targets) }}
 {{ probe_job('probe-tcp', 'tcp_connect', nas_alerting_tcp_targets + (nas_alerting_tcp_targets_prod if nas_alerting_probe_prod else [])) }}
 {{ probe_job('probe-http', 'http_2xx', nas_alerting_http_targets + (nas_alerting_http_targets_prod if nas_alerting_probe_prod else [])) }}

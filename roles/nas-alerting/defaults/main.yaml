@@ -2,8 +2,10 @@
 # Alerting stack on the Synology: Alertmanager, a small Prometheus,
 # blackbox_exporter and ntfy. All four share one LAN address on a macvlan
 # network, so they're reachable as alerts.taylor.lan / ntfy.taylor.lan without
-# clashing with DSM's own ports. The NAS host itself can't reach macvlan
-# addresses (normal macvlan behavior), so nothing here may depend on that.
+# clashing with DSM's own ports. A macvlan container can't reach its parent
+# host directly, so the NAS also gets a small host-side macvlan "shim" address
+# (nas_alerting_shim_ip) that the containers use to reach it, and through
+# which the NAS reaches them.
 nas_alerting_docker: /usr/local/bin/docker
 nas_alerting_dir: /volume1/docker/alerting
 
@@ -19,6 +21,23 @@ nas_alerting_alertmanager_image: quay.io/prometheus/alertmanager:v0.35.1
 nas_alerting_prometheus_image: quay.io/prometheus/prometheus:v3.17.0
 nas_alerting_blackbox_image: quay.io/prometheus/blackbox-exporter:v0.30.0
 nas_alerting_ntfy_image: binwiederhier/ntfy:v2.39.0
+nas_alerting_snmp_exporter_image: quay.io/prometheus/snmp-exporter:v0.31.0
+
+# Host-side macvlan interface, recreated at boot by an rc.d script.
+nas_alerting_shim_if: alertshim
+nas_alerting_shim_ip: 192.168.50.18
+nas_alerting_rcd_script: /usr/local/etc/rc.d/alerting-shim.sh
+
+# SNMP v3 (authPriv, SHA + AES) health monitoring of the NAS itself; DSM's
+# v1/v2c stays off. Changing a password here re-applies DSM's SNMP settings.
+nas_alerting_snmp_enabled: true
+nas_alerting_snmp_user: prometheus
+nas_alerting_snmp_auth_password: "{{ vault_synology_snmp_auth_password | default('') }}"
+nas_alerting_snmp_priv_password: "{{ vault_synology_snmp_priv_password | default('') }}"
+# Alert thresholds.
+nas_alerting_disk_temp_warn: 50
+nas_alerting_system_temp_warn: 60
+nas_alerting_pool_free_warn: 0.10
 
 nas_alerting_prometheus_retention: 30d
 

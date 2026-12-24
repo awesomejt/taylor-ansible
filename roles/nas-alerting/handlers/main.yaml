@@ -7,6 +7,6 @@
 
 - name: Reload alerting configs
   ansible.builtin.command:
-    cmd: "{{ nas_alerting_docker }} compose kill -s HUP prometheus alertmanager blackbox"
+    cmd: "{{ nas_alerting_docker }} compose kill -s HUP prometheus alertmanager blackbox snmp"
     chdir: "{{ nas_alerting_dir }}"
   changed_when: true

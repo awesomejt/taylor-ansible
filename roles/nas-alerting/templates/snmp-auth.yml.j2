@@ -1,0 +1,11 @@
+# Managed by Ansible (roles/nas-alerting). Contains secrets.
+# Merged with the snmp.yml that ships in the snmp_exporter image.
+auths:
+  nas_v3:
+    version: 3
+    username: {{ nas_alerting_snmp_user }}
+    security_level: authPriv
+    auth_protocol: SHA
+    password: "{{ nas_alerting_snmp_auth_password }}"
+    priv_protocol: AES
+    priv_password: "{{ nas_alerting_snmp_priv_password }}"

@@ -1,0 +1,29 @@
+#!/bin/sh
+# Managed by Ansible (roles/nas-alerting). DSM runs rc.d scripts at boot.
+#
+# macvlan containers can't talk to their parent interface, so the NAS gets a
+# second LAN address on its own macvlan interface. The alerting containers
+# reach the NAS at {{ nas_alerting_shim_ip }} (SNMP), and the NAS reaches
+# {{ nas_alerting_ip }} through it.
+IF={{ nas_alerting_shim_if }}
+PARENT={{ nas_alerting_parent_if }}
+IP={{ nas_alerting_shim_ip }}
+PEER={{ nas_alerting_ip }}
+
+case "$1" in
+  start)
+    ip link show "$IF" >/dev/null 2>&1 || ip link add "$IF" link "$PARENT" type macvlan mode bridge
+    ip -4 addr show dev "$IF" | grep -q " $IP/32" || ip addr add "$IP/32" dev "$IF"
+    ip link set "$IF" up
+    ip route replace "$PEER/32" dev "$IF" src "$IP"
+    ;;
+  stop)
+    ip link del "$IF" 2>/dev/null || true
+    ;;
+  status)
+    ip -4 addr show dev "$IF" 2>/dev/null | grep -q " $IP/32" && ip route show "$PEER/32" | grep -q "dev $IF"
+    ;;
+  *)
+    echo "usage: $0 start|stop|status" >&2; exit 1
+    ;;
+esac

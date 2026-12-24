@@ -6,6 +6,88 @@
   become: true
   register: nas_alerting_ca
 
+- name: Install the host shim boot script
+  ansible.builtin.template:
+    src: alerting-shim.sh.j2
+    dest: "{{ nas_alerting_rcd_script }}"
+    mode: "0755"
+  register: nas_alerting_shim_script
+
+- name: Check the host shim interface
+  ansible.builtin.command: "{{ nas_alerting_rcd_script }} status"
+  register: nas_alerting_shim
+  changed_when: false
+  failed_when: false
+
+- name: Bring up the host shim interface
+  ansible.builtin.command: "{{ nas_alerting_rcd_script }} start"
+  when: nas_alerting_shim.rc != 0 or nas_alerting_shim_script.changed
+  changed_when: true
+
+- name: Configure DSM SNMP v3
+  when: nas_alerting_snmp_enabled
+  block:
+    - name: Require SNMP credentials
+      ansible.builtin.assert:
+        that:
+          - nas_alerting_snmp_auth_password | length >= 8
+          - nas_alerting_snmp_priv_password | length >= 8
+        fail_msg: Set vault_synology_snmp_auth_password and vault_synology_snmp_priv_password (8+ characters).
+        quiet: true
+
+    - name: Read DSM SNMP settings
+      ansible.builtin.command: /usr/syno/bin/synowebapi --exec api=SYNO.Core.SNMP method=get version=1
+      register: nas_alerting_snmp_get
+      changed_when: false
+
+    # DSM can't return the passwords, so a hash of what was last applied
+    # decides whether to apply them again.
+    - name: Read the applied SNMP credential hash
+      ansible.builtin.slurp:
+        src: "{{ nas_alerting_dir }}/.snmp-applied"
+      register: nas_alerting_snmp_marker
+      failed_when: false
+
+    - name: Work out whether DSM SNMP needs applying
+      ansible.builtin.set_fact:
+        nas_alerting_snmp_current: "{{ (nas_alerting_snmp_get.stdout[nas_alerting_snmp_get.stdout.find('{'):] | from_json).data }}"
+        nas_alerting_snmp_hash: "{{ (nas_alerting_snmp_user ~ ':' ~ nas_alerting_snmp_auth_password ~ ':' ~ nas_alerting_snmp_priv_password) | hash('sha256') }}"
+      no_log: true
+
+    - name: Apply DSM SNMP v3 settings
+      ansible.builtin.command:
+        argv:
+          - /usr/syno/bin/synowebapi
+          - --exec
+          - api=SYNO.Core.SNMP
+          - method=set
+          - version=1
+          - enable_snmp=true
+          - enable_snmp_v1v2=false
+          - enable_snmp_v3=true
+          - "rouser={{ nas_alerting_snmp_user | to_json }}"
+          - "password={{ nas_alerting_snmp_auth_password | to_json }}"
+          - auth_type="SHA"
+          - enable_privacy=true
+          - privacy_type="AES"
+          - "privacy_key={{ nas_alerting_snmp_priv_password | to_json }}"
+      register: nas_alerting_snmp_set
+      failed_when: "'\"success\" : true' not in nas_alerting_snmp_set.stdout"
+      when: >-
+        not (nas_alerting_snmp_current.enable_snmp_v3 | bool)
+        or (nas_alerting_snmp_current.enable_snmp_v1v2 | bool)
+        or nas_alerting_snmp_current.rouser != nas_alerting_snmp_user
+        or (nas_alerting_snmp_marker.content | default('') | b64decode | trim) != nas_alerting_snmp_hash
+      no_log: true
+
+    - name: Record the applied SNMP credential hash
+      ansible.builtin.copy:
+        content: "{{ nas_alerting_snmp_hash }}\n"
+        dest: "{{ nas_alerting_dir }}/.snmp-applied"
+        mode: "0600"
+      when: nas_alerting_snmp_set is changed
+      no_log: true
+
 - name: Create alerting directories
   ansible.builtin.file:
     path: "{{ nas_alerting_dir }}/{{ item.path }}"
@@ -39,9 +121,11 @@
     - { src: prometheus.yml.j2, dest: prometheus.yml }
     - { src: rules.yml.j2, dest: rules/nas.yml }
     - { src: blackbox.yml.j2, dest: blackbox.yml }
-    # Holds the ntfy token and healthchecks URL; readable by the container user only.
+    # Hold secrets (ntfy token, healthchecks URL, SNMP credentials);
+    # readable by the container user only.
     - { src: alertmanager.yml.j2, dest: alertmanager.yml, mode: "0640", group: "65534" }
-  no_log: "{{ item.dest == 'alertmanager.yml' }}"
+    - { src: snmp-auth.yml.j2, dest: snmp-auth.yml, mode: "0640", group: "65534" }
+  no_log: "{{ item.dest in ['alertmanager.yml', 'snmp-auth.yml'] }}"
   notify: Reload alerting configs
 
 - name: Render the Compose project
@@ -86,6 +170,7 @@
     - http://127.0.0.1:9093/-/ready
     - http://127.0.0.1:9115/-/healthy
     - http://127.0.0.1:80/v1/health
+    - http://127.0.0.1:9116/-/healthy
   register: nas_alerting_ready
   changed_when: false
   until: nas_alerting_ready.rc == 0

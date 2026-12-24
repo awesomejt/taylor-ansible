@@ -42,7 +42,7 @@ groups:
   - name: nas-self
     rules:
       - alert: NasAlertingTargetDown
-        expr: up{job=~"prometheus|alertmanager|blackbox|ntfy"} == 0
+        expr: up{job=~"prometheus|alertmanager|blackbox|ntfy|snmp-exporter"} == 0
         for: 5m
         labels:
           severity: critical
@@ -56,3 +56,98 @@ groups:
         annotations:
           summary: Alertmanager can't deliver some notifications
           description: "Check the ntfy receiver and the healthchecks.io URL."
+{% if nas_alerting_snmp_enabled %}
+
+  # The NAS's own health, from DSM over SNMP v3 (SYNOLOGY-*-MIB).
+  - name: nas-hardware
+    rules:
+      - alert: NasSnmpDown
+        expr: up{job="snmp-nas"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Can't read the Synology's health over SNMP
+          description: "Check DSM SNMP v3 and the {{ nas_alerting_shim_if }} shim interface ({{ nas_alerting_shim_ip }})."
+      # 1 = normal, 2 = failed.
+      - alert: NasSystemFailed
+        expr: systemStatus != 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Synology reports a system failure
+      - alert: NasPowerFailed
+        expr: powerStatus != 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Synology reports a power supply failure
+      - alert: NasFanFailed
+        expr: systemFanStatus != 1 or cpuFanStatus != 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: A Synology fan has failed
+      # 11 = degraded, 12 = crashed, 21 = unknown. Other non-1 values are
+      # rebuilds, scrubs and expansions, which are expected.
+      - alert: NasStoragePoolDegraded
+        expr: raidStatus == 11 or raidStatus == 12 or raidStatus == 21
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Synology {{ '{{' }} $labels.raidName {{ '}}' }} is degraded or crashed"
+          description: "raidStatus is {{ '{{' }} $value {{ '}}' }} (11 degraded, 12 crashed, 21 unknown)."
+      # 4 = system partition failed, 5 = crashed.
+      - alert: NasDiskFailed
+        expr: diskStatus == 4 or diskStatus == 5
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Synology {{ '{{' }} $labels.diskID {{ '}}' }} has failed"
+          description: "{{ '{{' }} $labels.diskModel {{ '}}' }}: diskStatus {{ '{{' }} $value {{ '}}' }} (4 system partition failed, 5 crashed)."
+      # 2 = warning, 3 = critical, 4 = failing.
+      - alert: NasDiskUnhealthy
+        expr: diskHealthStatus >= 2
+        for: 10m
+        labels:
+          severity: "{{ '{{' }} if ge $value 3.0 {{ '}}' }}critical{{ '{{' }} else {{ '}}' }}warning{{ '{{' }} end {{ '}}' }}"
+        annotations:
+          summary: "Synology {{ '{{' }} $labels.diskID {{ '}}' }} health is degrading"
+          description: "{{ '{{' }} $labels.diskModel {{ '}}' }}: diskHealthStatus {{ '{{' }} $value {{ '}}' }} (2 warning, 3 critical, 4 failing). Check Storage Manager."
+      - alert: NasDiskBadSectors
+        expr: increase(diskBadSector[1d]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Synology {{ '{{' }} $labels.diskID {{ '}}' }} has new bad sectors"
+          description: "{{ '{{' }} $labels.diskModel {{ '}}' }} now reports {{ '{{' }} $value | humanize {{ '}}' }} more bad sectors than a day ago."
+      - alert: NasDiskHot
+        expr: diskTemperature > {{ nas_alerting_disk_temp_warn }}
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Synology {{ '{{' }} $labels.diskID {{ '}}' }} is running hot"
+          description: "{{ '{{' }} $value {{ '}}' }} °C."
+      - alert: NasSystemHot
+        expr: temperature > {{ nas_alerting_system_temp_warn }}
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Synology system temperature is high
+          description: "{{ '{{' }} $value {{ '}}' }} °C."
+      - alert: NasStoragePoolFull
+        expr: raidFreeSize / raidTotalSize < {{ nas_alerting_pool_free_warn }} and raidTotalSize > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Synology {{ '{{' }} $labels.raidName {{ '}}' }} is nearly full"
+          description: "{{ '{{' }} $value | humanizePercentage {{ '}}' }} free."
+{% endif %}
