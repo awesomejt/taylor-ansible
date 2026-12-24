@@ -214,7 +214,8 @@ hermes_web_backend: "searxng"
 hermes_web_search_backend: "searxng"
 hermes_web_extract_backend: ""
 # oMLX servers (OpenAI-compatible). MacBook Pro = primary, Mac Mini = hot standby.
-hermes_omlx_macbook_url: "http://192.168.50.93:8000/v1"
+# MBP oMLX moved to :8090 (8000 was taken during tests; keep 8000 free for the project dev API).
+hermes_omlx_macbook_url: "http://192.168.50.93:8090/v1"
 hermes_omlx_macmini_url: "http://192.168.50.94:8000/v1"
 # Convenience alias for primary server (used in profile base_url).
 hermes_omlx_base_url: "{{ hermes_omlx_macbook_url }}"
