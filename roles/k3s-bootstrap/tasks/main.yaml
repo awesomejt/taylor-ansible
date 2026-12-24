@@ -81,12 +81,25 @@
 
     # ── cert-manager ──────────────────────────────────────────────────────────
 
+    # Seed only: once cert-manager exists, the GitOps Helm release owns it and a
+    # re-apply of the upstream manifest would conflict with argocd-controller.
+    - name: Check for an existing cert-manager webhook deployment
+      ansible.builtin.command: >-
+        k3s kubectl -n {{ k3s_certmanager_namespace }}
+        get deployment cert-manager-webhook -o name
+      register: _certmanager_existing
+      changed_when: false
+      failed_when: false
+
     - name: Apply cert-manager manifest
       ansible.builtin.command: >-
-        k3s kubectl apply -f {{ k3s_certmanager_manifest_url }}
+        k3s kubectl apply --server-side -f {{ k3s_certmanager_manifest_url }}
       register: _certmanager_apply
       changed_when: >-
-        'created' in _certmanager_apply.stdout or 'configured' in _certmanager_apply.stdout
+        'created' in _certmanager_apply.stdout
+        or 'configured' in _certmanager_apply.stdout
+        or 'serverside-applied' in _certmanager_apply.stdout
+      when: _certmanager_existing.rc != 0
 
     - name: Wait for cert-manager webhook to be available
       ansible.builtin.command: >-
@@ -167,9 +180,12 @@
 
     - name: Apply ArgoCD manifest
       ansible.builtin.command: >-
-        k3s kubectl apply -n {{ k3s_argocd_namespace }} -f {{ k3s_argocd_install_manifest_url }}
+        k3s kubectl apply --server-side -n {{ k3s_argocd_namespace }} -f {{ k3s_argocd_install_manifest_url }}
       register: _argocd_apply
-      changed_when: "'created' in _argocd_apply.stdout or 'configured' in _argocd_apply.stdout"
+      changed_when: >-
+        'created' in _argocd_apply.stdout
+        or 'configured' in _argocd_apply.stdout
+        or 'serverside-applied' in _argocd_apply.stdout
 
     - name: Configure ArgoCD server to run in insecure mode (TLS terminated at ingress)
       ansible.builtin.command: >-

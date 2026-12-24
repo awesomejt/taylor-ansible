@@ -20,6 +20,22 @@
     state: present
     update_cache: true
 
+- name: Install Longhorn host dependencies
+  ansible.builtin.apt:
+    name:
+      - open-iscsi
+      - nfs-common
+    state: present
+    lock_timeout: 600
+  when: k3s_enable_longhorn_host_support | default(false) | bool
+
+- name: Enable the iSCSI daemon for Longhorn
+  ansible.builtin.systemd:
+    name: iscsid
+    enabled: true
+    state: started
+  when: k3s_enable_longhorn_host_support | default(false) | bool
+
 - name: Set K3s service metadata
   ansible.builtin.set_fact:
     k3s_service_name: "{{ 'k3s' if k3s_mode == 'server' else 'k3s-agent' }}"
