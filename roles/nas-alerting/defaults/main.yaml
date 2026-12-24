@@ -32,9 +32,10 @@ nas_alerting_healthchecks_url: "{{ vault_healthchecks_nas_ping_url | default('')
 nas_alerting_ca_host: "{{ groups['step_ca'][0] }}"
 nas_alerting_ca_src: /etc/step/certs/root_ca.crt
 
-# Prod probes stay off until the Synology VPN Server stops claiming
-# 192.168.40.0/24 (the NAS routes it into tun0 and can't reach VLAN 40).
-nas_alerting_probe_prod: false
+# The Synology VPN Server claims 192.168.40.0/24 and routes it into tun0, but
+# only in the NAS's own network namespace; these macvlan containers reach
+# VLAN 40 normally.
+nas_alerting_probe_prod: true
 
 nas_alerting_icmp_targets:
   - { target: 192.168.50.1, name: asus-router }
