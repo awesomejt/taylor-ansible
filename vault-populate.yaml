@@ -123,6 +123,10 @@
         data:
           admin-user: "admin"
           admin-password: "{{ vault_grafana_admin_password_dev }}"
+      - path: k3s/prod/grafana
+        data:
+          admin-user: "admin"
+          admin-password: "{{ vault_grafana_admin_password_prod }}"
 
   tasks:
     - name: Verify Vault is unsealed and reachable
